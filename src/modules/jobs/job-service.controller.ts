@@ -15,6 +15,7 @@ import { UpdateJobDto } from './dto/update-job.dto';
 import { QuerySearchJobsDto } from './dto/query-search-jobs.dto';
 import { AuthUser } from 'src/common/auth/auth-user.decorator';
 import { AccessService } from 'src/common/auth/access.service';
+import { Public } from 'src/common/auth/public.decorator';
 
 
 
@@ -38,6 +39,7 @@ export class JobServiceController {
     private readonly access: AccessService,
   ) { }
 
+  @Public()
   @Get()
   list(
     @Query('status') status?: string,
@@ -51,6 +53,7 @@ export class JobServiceController {
     });
   }
 
+  @Public()
   @Get('search')
   async search(@Query() raw: any) {
     const skillsAny = asArray(raw.skillsAny ?? raw['skillsAny[]']);
@@ -80,6 +83,7 @@ export class JobServiceController {
     return this.jobService.search(q);
   }
 
+  @Public()
   @Get(':id')
   findOne(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.jobService.findOne(id);

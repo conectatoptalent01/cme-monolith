@@ -20,14 +20,26 @@ export class HttpAuthGuard implements CanActivate {
       ctx.getHandler(),
       ctx.getClass(),
     ]);
-    if (isPublic) return true;
-
     const req = ctx.switchToHttp().getRequest();
     const auth = req.headers['authorization'] || '';
     const token =
       typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')
         ? auth.slice(7).trim()
         : null;
+
+    if (isPublic) {
+      // Ruta pública: si viene un token válido, se identifica al usuario
+      // (para mostrarle más datos), pero sin token también se deja pasar.
+      if (token) {
+        try {
+          const { user } = await this.supabase.getUserFromToken(token);
+          if (user) req.user = user;
+        } catch {
+          /* token inválido en ruta pública: se trata como visitante */
+        }
+      }
+      return true;
+    }
 
     if (!token) throw new UnauthorizedException('Missing token');
 

@@ -17,6 +17,7 @@ import { PaymentServiceController } from '../../modules/payments/payment-service
 import { NotificationsController } from '../../modules/notifications/notification-service.controller';
 import { ReferralsController } from '../../modules/referrals/referral-service.controller';
 import { UploadsSelfController } from '../../modules/uploads/uploads-self.controller';
+import { publicCompanyView } from '../../modules/companies/company-service.controller';
 
 const CONTROLLERS = [
   AppController, HealthController, AuthController, ProfilesController, CompaniesController,
@@ -33,6 +34,11 @@ const EXPECTED_PUBLIC = [
   'POST /auth/signup-direct',
   'POST /auth/oauth',
   'POST /payments/webhook',
+  // Vitrina pública: cualquiera ve las ofertas y la ficha de la empresa.
+  'GET /jobs',
+  'GET /jobs/search',
+  'GET /jobs/:id',
+  'GET /companies/:id',
 ].sort();
 
 const METHOD_NAMES: Record<number, string> = { 0: 'GET', 1: 'POST', 2: 'PUT', 3: 'DELETE', 4: 'PATCH' };
@@ -100,5 +106,24 @@ describe('HttpAuthGuard', () => {
     const { ctx, req } = ctxFor(PaymentServiceController.prototype.update, { authorization: 'Bearer good' });
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(req.user).toEqual({ id: 'u1' });
+  });
+
+  it('en ruta pública identifica al usuario si trae token válido', async () => {
+    const { ctx, req } = ctxFor(JobServiceController.prototype.search, { authorization: 'Bearer good' });
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(req.user).toEqual({ id: 'u1' });
+  });
+
+  it('en ruta pública un token inválido se trata como visitante', async () => {
+    const { ctx, req } = ctxFor(JobServiceController.prototype.search, { authorization: 'Bearer bad' });
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+});
+
+describe('Ficha pública de empresa', () => {
+  it('oculta correo y administrador a visitantes', () => {
+    const v = publicCompanyView({ id: 'c1', name: 'ACME', email: 'x@acme.com', admin_id: 'u9', logo: 'l.png' });
+    expect(v).toEqual({ id: 'c1', name: 'ACME', logo: 'l.png' });
   });
 });

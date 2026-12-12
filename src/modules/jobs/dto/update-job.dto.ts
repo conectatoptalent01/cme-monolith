@@ -16,9 +16,9 @@ export class UpdateJobDto {
   @IsOptional()
   description?: string;
 
-  @IsIn(['full-time', 'part-time', 'services-agreement', 'one-off', 'consulting'])
+  @IsIn(['full-time', 'part-time', 'services-agreement'])
   @IsOptional()
-  employmentType?: 'full-time' | 'part-time' | 'services-agreement' | 'one-off' | 'consulting';
+  employmentType?: 'full-time' | 'part-time' | 'services-agreement';
 
   @IsIn(['remote', 'on_site', 'hybrid'])
   @IsOptional()

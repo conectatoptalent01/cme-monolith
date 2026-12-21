@@ -5,6 +5,9 @@ import {
   UnauthorizedException,
   InternalServerErrorException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
   // @ts-ignore: depende de tu instalación
@@ -76,6 +79,35 @@ export class AuthService {
   }
 
   // ---- util: mapeo de errores Postgres
+  private readonly log = new Logger('AuthService');
+
+  /**
+   * Traduce un error del registro a una respuesta clara y lo deja en el log (sin contraseña).
+   * Orden: errores HTTP ya mapeados → errores de Supabase Auth → errores de Postgres → genérico.
+   */
+  private failSignup(err: any, stage: string, email: string): never {
+    this.log.error(
+      `[${stage}] email=${email} status=${err?.status ?? '-'} code=${err?.code ?? '-'} msg=${err?.message ?? err}`,
+    );
+    if (err instanceof HttpException) throw err;
+    if (err instanceof AuthApiError || err?.__isAuthError || err?.name === 'AuthApiError') {
+      const code = String(err?.code || '');
+      const status = Number(err?.status || 0);
+      if (status === 429 || /rate_limit/.test(code)) {
+        throw new HttpException('email_rate_limit', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      if (code === 'weak_password') throw new BadRequestException('weak_password');
+      if (code === 'user_already_exists' || code === 'email_exists' || status === 422) {
+        throw new ConflictException('email_already_registered');
+      }
+      if (code === 'email_address_invalid') throw new BadRequestException('email_invalid');
+      if (status === 400) throw new BadRequestException(err.message || 'invalid_payload');
+      throw new InternalServerErrorException(err.message || stage);
+    }
+    if (typeof err?.code === 'string' && err?.severity) this.mapPgError(err, `${stage}_profile_failed`);
+    throw new InternalServerErrorException(stage);
+  }
+
   private mapPgError(err: any, fallbackMsg: string): never {
     const code: string | undefined = err?.code;
     if (code === '23505') {
@@ -225,7 +257,7 @@ export class AuthService {
           },
         },
       });
-      if (error) this.mapSupabaseError(error, 'signup_failed');
+      if (error) throw error;
       const user = data.user!;
 
       const up = await this.upsertProfile(user.id, {
@@ -241,10 +273,7 @@ export class AuthService {
 
       return { ok: true, user_id: up.id };
     } catch (err: any) {
-      if (err?.code || err?.response) this.mapPgError(err, 'signup_profile_failed');
-      if (this.isKnownHttpException(err)) throw err;
-      if (err instanceof AuthApiError) this.mapSupabaseError(err, 'signup_failed');
-      throw new InternalServerErrorException('signup_failed');
+      this.failSignup(err, 'signup_failed', email);
     }
   }
 
@@ -309,7 +338,7 @@ export class AuthService {
           },
         },
       });
-      if (error) this.mapSupabaseError(error, 'signup_direct_failed');
+      if (error) throw error;
       const user = data.user!;
 
       const up = await this.upsertProfile(user.id, {
@@ -325,9 +354,7 @@ export class AuthService {
 
       return { ok: true, user_id: up.id };
     } catch (err: any) {
-      if (this.isKnownHttpException(err)) throw err;
-      if (err instanceof AuthApiError) this.mapSupabaseError(err, 'signup_direct_failed');
-      throw new InternalServerErrorException('signup_direct_failed');
+      this.failSignup(err, 'signup_direct_failed', email);
     }
   }
 
